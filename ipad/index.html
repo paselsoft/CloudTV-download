@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>CloudTV: prova dei canali</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 20px 16px 32px; background: #141414; color: #fff; font: 16px/1.4 -apple-system, system-ui, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; }
+h1 { margin: 0 0 4px; font-size: 24px; }
+p { margin: 0 0 12px; color: #bbb; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+#avvia { padding: 12px 24px; border-radius: 10px; background: #2563eb; font-weight: 600; }
+#avvia:disabled { background: #333; color: #999; }
+#esito { margin: 16px 0 12px; font-size: 20px; font-weight: 600; color: #fff; }
+#canali { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 6px; }
+#canali button { display: flex; gap: 8px; align-items: baseline; min-height: 44px; padding: 8px 10px; border-radius: 8px; background: #242424; text-align: left; font-size: 14px; }
+#canali small { display: block; color: #bbb; font-size: 11px; }
+#canali .si { background: #14532d; }
+#canali .no { background: #571c1c; }
+#canali .prova { outline: 2px solid #3b82f6; }
+#sonde { position: fixed; right: 0; bottom: 0; opacity: .01; pointer-events: none; }
+#sonde video { width: 64px; height: 36px; }
+#visione { position: fixed; inset: 0; background: #000; display: flex; flex-direction: column; }
+#visione[hidden] { display: none; }
+#visione video { flex: 1; min-height: 0; width: 100%; }
+#chiudi { padding: 16px; background: #242424; }
+</style>
+</head>
+<body>
+<main>
+<h1>CloudTV: prova dei canali</h1>
+<p>Controlla quali canali si vedono in Safari su questo dispositivo. Dura qualche minuto: tieni aperta la pagina.</p>
+<button id="avvia" disabled>Carico la lista…</button>
+<p id="esito" role="status"></p>
+<div id="canali"></div>
+</main>
+<div id="sonde"></div>
+<div id="visione" hidden><video playsinline controls></video><button id="chiudi">Chiudi</button></div>
+<script>
+const LISTA = 'https://gist.githubusercontent.com/greenarw/efa4568ed2fa2e53a1aec9073d027243/raw/tv_italia.m3u';
+const INSIEME = 3, ATTESA = 15000;
+const trova = id => document.getElementById(id);
+const avvia = trova('avvia'), esito = trova('esito');
+let canali = [];
+
+function leggi(testo) {
+    const letti = [];
+    let info = null;
+    for (const riga of testo.split('\n').map(r => r.trim())) {
+        if (riga.startsWith('#EXTINF:')) info = riga;
+        else if (info && riga.startsWith('http')) {
+            const numero = info.match(/tvg-chno="(\d+)"/);
+            if (numero) letti.push({ numero: +numero[1], nome: info.slice(info.lastIndexOf(',') + 1).trim(), url: riga });
+            info = null;
+        }
+    }
+    return letti;
+}
+
+function segna(canale, classe, nota) {
+    canale.stato = classe;
+    canale.nota = nota;
+    canale.riga.className = classe;
+    canale.riga.querySelector('small').textContent = nota;
+}
+
+function prova(canale, video) {
+    segna(canale, 'prova', 'provo…');
+    return new Promise(fine => {
+        const chiudi = (classe, nota) => {
+            clearTimeout(scadenza);
+            clearInterval(controllo);
+            video.onerror = null;
+            video.removeAttribute('src');
+            video.load();
+            segna(canale, classe, nota);
+            fine();
+        };
+        const scadenza = setTimeout(() => chiudi('no', video.readyState ? 'si blocca' : 'non risponde'), ATTESA);
+        // Fuori dall'Italia alcuni siti mandano un filmato di avviso: ha una durata, la diretta no
+        const controllo = setInterval(() => {
+            if (video.currentTime < 0.3 || video.readyState < 3) return;
+            if (Number.isFinite(video.duration)) chiudi('no', 'solo un filmato di avviso');
+            else if (!video.videoWidth) chiudi('no', 'solo audio');
+            else chiudi('si', 'si vede');
+        }, 200);
+        if (canale.url.startsWith('http:') && location.protocol === 'https:') return chiudi('no', 'indirizzo non sicuro');
+        video.onerror = () => chiudi('no', 'rifiutato (' + (video.error ? video.error.code : '?') + ')');
+        video.src = canale.url;
+        video.play().catch(e => { if (e.name === 'NotAllowedError') chiudi('no', 'avvio bloccato da Safari'); });
+    });
+}
+
+avvia.onclick = async () => {
+    if (!document.createElement('video').canPlayType('application/vnd.apple.mpegurl')) {
+        esito.textContent = 'Questo browser non apre i canali da solo: usa Safari su iPad, iPhone o Mac.';
+        return;
+    }
+    avvia.disabled = true;
+    avvia.textContent = 'Prova in corso…';
+    trova('sonde').replaceChildren();
+    const coda = [...canali];
+    let provati = 0;
+    const lavora = async () => {
+        const video = document.createElement('video');
+        video.muted = true;
+        video.playsInline = true;
+        trova('sonde').append(video);
+        while (coda.length) {
+            await prova(coda.shift(), video);
+            esito.textContent = `Provati ${++provati} di ${canali.length}`;
+        }
+    };
+    await Promise.all(Array.from({ length: INSIEME }, lavora));
+    const visti = canali.filter(c => c.stato === 'si').length;
+    esito.textContent = `Si vedono ${visti} canali su ${canali.length}. Tocca un canale per guardarlo.`;
+    avvia.disabled = false;
+    avvia.textContent = 'Ripeti la prova';
+};
+
+const grande = trova('visione').querySelector('video');
+function guarda(canale) {
+    if (avvia.disabled) return;
+    trova('visione').hidden = false;
+    grande.src = canale.url;
+    grande.play().catch(() => {});
+}
+trova('chiudi').onclick = () => {
+    grande.removeAttribute('src');
+    grande.load();
+    trova('visione').hidden = true;
+};
+
+fetch(LISTA).then(r => r.ok ? r.text() : Promise.reject(new Error('risposta ' + r.status))).then(testo => {
+    canali = leggi(testo);
+    if (!canali.length) throw new Error('lista vuota');
+    for (const c of canali) {
+        c.riga = document.createElement('button');
+        const numero = document.createElement('b'), nome = document.createElement('span'), nota = document.createElement('small');
+        numero.textContent = c.numero;
+        nome.append(c.nome, nota);
+        c.riga.append(numero, nome);
+        c.riga.onclick = () => guarda(c);
+        trova('canali').append(c.riga);
+    }
+    avvia.disabled = false;
+    avvia.textContent = `Prova ${canali.length} canali`;
+}).catch(e => {
+    avvia.textContent = 'Lista non disponibile';
+    esito.textContent = 'Non riesco a caricare la lista (' + e.message + '). Ricarica la pagina.';
+});
+</script>
+</body>
+</html>
