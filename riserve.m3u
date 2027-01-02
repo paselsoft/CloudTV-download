@@ -1,0 +1,13 @@
+#EXTM3U
+# Indirizzi usati quando un canale con lo stesso nome non parte. Le app leggono la copia pubblicata da web.yml: per cambiarli
+# basta modificare questo file su main. Il nome finisce con "(riserva)", che nell'abbinamento non conta.
+#EXTINF:-1 group-title="Riserve",Rete 4 (riserva)
+https://n-5-1.eu.cdn-redge.media/livehls/oeu/mt/live/rete_4/live.livx/playlist.m3u8
+#EXTINF:-1 group-title="Riserve",Canale 5 (riserva)
+https://n-5-1.eu.cdn-redge.media/livehls/oeu/mt/live/canale_5/live.livx/playlist.m3u8
+#EXTINF:-1 group-title="Riserve",Italia 1 (riserva)
+https://n-5-1.eu.cdn-redge.media/livehls/oeu/mt/live/italia_1/live.livx/playlist.m3u8
+#EXTINF:-1 group-title="Riserve",La7 (riserva)
+https://d3k8wzt41aflvx.cloudfront.net/LA7HD/Live.m3u8
+#EXTINF:-1 group-title="Riserve",La7 (riserva 2)
+https://tvit.leicaflorianrobert.dev/la7/la7/stream.m3u8
